@@ -1,36 +1,60 @@
 <script setup>
-import { ref, computed, watch } from 'vue'
-import { links } from './catalog.js'
+import { ref, computed, watch, onMounted } from 'vue'
+import { sections } from './sections.js'
 
 const homeHref = 'index.html'
 const brandIcon = 'assets/orbit.svg'
-const iconUrl = icon => 'assets/logos/' + icon + '.svg'
-const sections = [
-  { id: 'frontend', nav: '前端', categories: ['UI框架', '图标', '字体'], icon: ['M4 4.5h7.2v7.2H4z', 'M12.8 4.5H20v4.6h-7.2z', 'M12.8 11.7H20v7.8h-7.2z', 'M4 14.3h7.2v5.2H4z'] },
-  { id: 'backend', nav: '后端', categories: ['接口', '数据库'], icon: ['M5 5h14v5.2H5z', 'M5 13.8h14v5.2H5z', 'M8 7.6h2', 'M8 16.4h2'] },
-  { id: 'agent', nav: 'Agent', categories: ['编程助手', '工作流'], icon: ['M12 3.2 13.7 8.3 19 10l-5.3 1.7L12 16.8l-1.7-5.1L5 10l5.3-1.7z', 'M17.2 15.2l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z'] },
-  { id: 'github', nav: 'github项目', categories: ['工具库', '示例项目'], icon: ['M6.5 5.1a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6z', 'M6.5 15.3a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6z', 'M16.6 5.1a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6z', 'M6.5 8.7v6.6', 'M16.6 8.7c0 2.8-4.2 3.4-7.2 4.6-1.6.6-2.9 1.5-2.9 4'] },
-  { id: 'site', nav: '我的网站', categories: ['作品', '笔记'], icon: ['M12 4.2a7.8 7.8 0 1 0 0 15.6 7.8 7.8 0 0 0 0-15.6z', 'M4.2 12h15.6', 'M12 4.2c2 2.3 3 4.9 3 7.8s-1 5.5-3 7.8c-2-2.3-3-4.9-3-7.8s1-5.5 3-7.8z'] },
-]
+const iconUrl = icon => /\.(svg|png|jpe?g|webp|gif|ico)$/i.test(icon) ? 'assets/logos/' + icon : 'assets/logos/' + icon + '.svg'
 const type = ref(sections[0].id)
 const category = ref('全部分类')
 const saved = ref([])
+const rows = ref([])
+const loading = ref(true)
+const loadError = ref('')
 
 try {
   const old = JSON.parse(localStorage.getItem('orbit-stars') || '[]')
   if (Array.isArray(old)) saved.value = old.filter(item => typeof item === 'string')
 } catch { /* 星标只存在当前浏览器，读不到时从空列表开始。 */ }
 
-const rows = links.filter(item => /^https?:\/\//i.test(item.url))
+onMounted(async () => {
+  try {
+    const response = await fetch('/api/catalog')
+    if (!response.ok) throw new Error('unavailable')
+    const data = await response.json()
+    rows.value = (Array.isArray(data) ? data : []).filter(item => /^https?:\/\//i.test(item.url))
+  } catch {
+    loadError.value = '收藏暂时无法加载。'
+  } finally {
+    loading.value = false
+  }
+})
+
+function categoriesOf(section) {
+  const names = [...section.categories]
+  for (const item of rows.value) {
+    if (item.type === section.id && item.category && !names.includes(item.category)) names.push(item.category)
+  }
+  return names
+}
 
 function host(url) {
   try { return new URL(url).hostname.replace(/^www\./, '') }
   catch { return '' }
 }
 
-const current = computed(() => sections.find(item => item.id === type.value) || sections[0])
-const inType = computed(() => rows.filter(item => item.type === type.value))
-const categories = computed(() => ['全部分类', ...current.value.categories])
+const fallbackIcon = ['M12 3.8a8.2 8.2 0 1 0 0 16.4 8.2 8.2 0 0 0 0-16.4z']
+const navSections = computed(() => {
+  const extra = []
+  for (const item of rows.value) {
+    if (!item.type || sections.some(section => section.id === item.type) || extra.some(section => section.id === item.type)) continue
+    extra.push({ id: item.type, nav: item.type, categories: [], icon: fallbackIcon })
+  }
+  return [...sections, ...extra]
+})
+const current = computed(() => navSections.value.find(item => item.id === type.value) || navSections.value[0])
+const inType = computed(() => rows.value.filter(item => item.type === type.value))
+const categories = computed(() => ['全部分类', ...categoriesOf(current.value)])
 const filtered = computed(() => {
   return inType.value.filter(item => category.value === '全部分类' || item.category === category.value)
     .sort((a, b) => b.published_at.localeCompare(a.published_at))
@@ -78,7 +102,7 @@ function toggle(url) {
         <b>星图索引</b><small>CROSSROADS</small>
       </a>
       <nav aria-label="栏目">
-        <div class="nav-item" v-for="n in sections" :key="n.id">
+        <div class="nav-item" v-for="n in navSections" :key="n.id">
           <button :class="{ active: type === n.id }" :aria-pressed="type === n.id" aria-haspopup="true"
             @click="setType(n.id)">
             <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -88,7 +112,7 @@ function toggle(url) {
           </button>
           <div class="nav-menu">
             <div role="group" :aria-label="n.nav + '分类'">
-              <button v-for="c in n.categories" :key="c" :class="{ chosen: type === n.id && category === c }"
+              <button v-for="c in categoriesOf(n)" :key="c" :class="{ chosen: type === n.id && category === c }"
                 :aria-pressed="type === n.id && category === c" @click="setCategory(n.id, c)">{{ c }}</button>
             </div>
           </div>
@@ -100,7 +124,12 @@ function toggle(url) {
     <h1 id="library-title" class="sr-only">{{ current.nav }}</h1>
 
     <div id="results" tabindex="-1">
-      <div v-if="filtered.length" class="collection-groups">
+      <div class="state" v-if="loading" role="status">正在加载收藏…</div>
+      <div class="state" v-else-if="loadError">
+        <h2>收藏暂时无法加载</h2>
+        <p>{{ loadError }}</p>
+      </div>
+      <div v-else-if="filtered.length" class="collection-groups">
         <p class="sr-only" aria-live="polite">{{ filtered.length }} 项收藏</p>
         <section class="resource-group" v-for="group in groups" :key="group.name">
           <div class="group-heading">

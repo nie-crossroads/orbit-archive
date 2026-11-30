@@ -1,0 +1,63 @@
+@font-face {
+  font-family: "MutterKrause";
+  src: url("./assets/fonts/MutterKrauseNormal.ttf") format("truetype");
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap;
+}
+
+html,
+body,
+#admin {
+  margin: 0;
+  height: 100%;
+  font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+html.dark {
+  color-scheme: dark;
+}
+
+body {
+  background: var(--el-bg-color-page, #f2f3f5);
+}
+
+.el-overlay-dialog {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.el-dialog {
+  margin: 0 auto !important;
+}
+
+.el-overlay-message-box {
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+}
+
+.el-message-box {
+  margin-top: 0 !important;
+}
+
+.el-menu--popup {
+  background: #191a23 !important;
+  border: none !important;
+}
+
+.el-menu--popup .el-menu-item {
+  color: rgba(255, 255, 255, 0.78) !important;
+  background: #191a23 !important;
+}
+
+.el-menu--popup .el-menu-item:hover {
+  background: rgba(255, 255, 255, 0.06) !important;
+  color: #fff !important;
+}
+
+.el-menu--popup .el-menu-item.is-active {
+  background: var(--el-color-primary) !important;
+  color: #fff !important;
+}
