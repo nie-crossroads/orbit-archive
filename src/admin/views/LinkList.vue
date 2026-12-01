@@ -11,6 +11,7 @@ import { sections } from '../../sections.js'
 const PAGE_SIZE = 10
 const router = useRouter()
 const rows = ref([])
+const sectionRows = ref([])
 const loading = ref(true)
 const keyword = ref('')
 const type = ref('')
@@ -18,9 +19,13 @@ const status = ref('')
 const page = ref(1)
 const applied = ref({ keyword: '', type: '', status: '' })
 
-const sectionName = id => sections.find(item => item.id === id)?.nav || id
+const sectionName = id => sectionRows.value.find(item => item.id === id)?.nav || sections.find(item => item.id === id)?.nav || id
 const typeOptions = computed(() => {
-  const options = sections.map(item => ({ value: item.id, label: item.nav }))
+  const source = sectionRows.value.length ? sectionRows.value : sections
+  const options = source.map(item => ({
+    value: item.id,
+    label: item.visible === false ? `${item.nav}（已隐藏）` : item.nav,
+  }))
   for (const item of rows.value) {
     if (item.type && !options.some(option => option.value === item.type)) options.push({ value: item.type, label: item.type })
   }
@@ -53,7 +58,12 @@ function reset() {
 async function load() {
   loading.value = true
   try {
-    rows.value = await api('/api/admin/links')
+    const [linkData, sectionData] = await Promise.all([
+      api('/api/admin/links'),
+      api('/api/admin/sections').catch(() => []),
+    ])
+    rows.value = linkData
+    sectionRows.value = Array.isArray(sectionData) ? sectionData : []
   } catch (error) {
     ElMessage.error(error.message)
   } finally {

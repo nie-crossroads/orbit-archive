@@ -2,9 +2,18 @@ import { fileURLToPath } from 'node:url'
 import dotenv from 'dotenv'
 import Fastify from 'fastify'
 import cookie from '@fastify/cookie'
-import { initDatabase, getPool } from './db.js'
+import { hasOrderSchema, hasSectionSchema, initDatabase, getPool } from './db.js'
 import { seedDatabase } from './seed.js'
 import { createSession, deleteSession, readSession, sessionCookie, verifyPassword } from './auth.js'
+import { deleteCategory, listCategories, renameCategory, reorderCategories } from './categories.js'
+import {
+  createSection,
+  deleteSection,
+  listSections,
+  renameSection,
+  reorderSections,
+  setSectionVisible,
+} from './sectionsStore.js'
 import {
   deleteLink,
   getLink,
@@ -12,12 +21,17 @@ import {
   listAdminLinks,
   listPublicLinks,
   parseLink,
+  reorderLinks,
   updateLink,
   updateLinkStatus,
 } from './links.js'
 import { previewLink } from './preview.js'
 
-dotenv.config({ path: fileURLToPath(new URL('../.env', import.meta.url)) })
+const dev = String(process.env.npm_lifecycle_event || '').startsWith('dev')
+dotenv.config({
+  path: fileURLToPath(new URL(dev ? '../.env.example' : '../.env', import.meta.url)),
+  override: dev,
+})
 
 const app = Fastify({ logger: true })
 await app.register(cookie)
@@ -46,7 +60,11 @@ async function requireAdmin(request, reply) {
 
 app.get('/api/health', async () => ({ ok: true }))
 
-app.get('/api/catalog', async () => listPublicLinks())
+app.get('/api/catalog', async () => ({
+  links: await listPublicLinks(),
+  categories: await listCategories(),
+  sections: await listSections({ visibleOnly: true }),
+}))
 
 app.post('/api/admin/login', async (request, reply) => {
   const username = String(request.body?.username || '').trim()
@@ -85,6 +103,87 @@ app.post('/api/admin/link-preview', { preHandler: requireAdmin }, async request 
 })
 
 app.get('/api/admin/links', { preHandler: requireAdmin }, async () => listAdminLinks())
+
+app.put('/api/admin/links/order', { preHandler: requireAdmin }, async request => {
+  return reorderLinks(request.body?.ids)
+})
+
+function requireSections() {
+  if (!hasSectionSchema()) {
+    const error = new Error('当前数据库没有栏目表')
+    error.statusCode = 403
+    throw error
+  }
+}
+
+app.get('/api/admin/sections', { preHandler: requireAdmin }, async () => {
+  requireSections()
+  return listSections()
+})
+
+app.post('/api/admin/sections', { preHandler: requireAdmin }, async request => {
+  requireSections()
+  return createSection(request.body?.id, request.body?.nav)
+})
+
+app.put('/api/admin/sections/order', { preHandler: requireAdmin }, async request => {
+  requireSections()
+  return reorderSections(request.body?.ids)
+})
+
+app.patch('/api/admin/sections', { preHandler: requireAdmin }, async request => {
+  requireSections()
+  return renameSection(request.body?.id, request.body?.nav)
+})
+
+app.patch('/api/admin/sections/visible', { preHandler: requireAdmin }, async request => {
+  requireSections()
+  return setSectionVisible(request.body?.id, request.body?.visible !== false && request.body?.visible !== 0)
+})
+
+app.delete('/api/admin/sections', { preHandler: requireAdmin }, async request => {
+  requireSections()
+  return deleteSection(request.body?.id)
+})
+
+app.get('/api/admin/categories', { preHandler: requireAdmin }, async () => {
+  if (!hasOrderSchema()) {
+    const error = new Error('当前数据库账号不能建表或改表，排序还没生效')
+    error.statusCode = 403
+    throw error
+  }
+  return listCategories()
+})
+
+app.put('/api/admin/categories/order', { preHandler: requireAdmin }, async request => {
+  const type = String(request.body?.type || '').trim()
+  if (!type || type.length > 32) {
+    const error = new Error('请选择栏目')
+    error.statusCode = 400
+    throw error
+  }
+  return reorderCategories(type, request.body?.names)
+})
+
+app.patch('/api/admin/categories', { preHandler: requireAdmin }, async request => {
+  const type = String(request.body?.type || '').trim()
+  if (!type || type.length > 32) {
+    const error = new Error('请选择栏目')
+    error.statusCode = 400
+    throw error
+  }
+  return renameCategory(type, request.body?.from, request.body?.to)
+})
+
+app.delete('/api/admin/categories', { preHandler: requireAdmin }, async request => {
+  const type = String(request.body?.type || '').trim()
+  if (!type || type.length > 32) {
+    const error = new Error('请选择栏目')
+    error.statusCode = 400
+    throw error
+  }
+  return deleteCategory(type, request.body?.name)
+})
 
 app.get('/api/admin/links/:id', { preHandler: requireAdmin }, async request => {
   const link = await getLink(linkId(request))

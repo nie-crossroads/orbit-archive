@@ -9,6 +9,8 @@ const type = ref(sections[0].id)
 const category = ref('全部分类')
 const saved = ref([])
 const rows = ref([])
+const categoryRows = ref([])
+const sectionRows = ref([])
 const loading = ref(true)
 const loadError = ref('')
 
@@ -22,7 +24,12 @@ onMounted(async () => {
     const response = await fetch('/api/catalog')
     if (!response.ok) throw new Error('unavailable')
     const data = await response.json()
-    rows.value = (Array.isArray(data) ? data : []).filter(item => /^https?:\/\//i.test(item.url))
+    const list = Array.isArray(data) ? data : data?.links
+    const stored = Array.isArray(data) ? [] : data?.categories
+    const storedSections = Array.isArray(data) ? [] : data?.sections
+    rows.value = (Array.isArray(list) ? list : []).filter(item => /^https?:\/\//i.test(item.url))
+    categoryRows.value = Array.isArray(stored) ? stored : []
+    sectionRows.value = Array.isArray(storedSections) ? storedSections : []
   } catch {
     loadError.value = '收藏暂时无法加载。'
   } finally {
@@ -31,7 +38,11 @@ onMounted(async () => {
 })
 
 function categoriesOf(section) {
-  const names = [...section.categories]
+  const stored = categoryRows.value
+    .filter(item => item.type === section.id)
+    .sort((a, b) => a.sort - b.sort || a.id - b.id)
+    .map(item => item.name)
+  const names = stored.length ? [...stored] : [...(section.categories || [])]
   for (const item of rows.value) {
     if (item.type === section.id && item.category && !names.includes(item.category)) names.push(item.category)
   }
@@ -45,19 +56,30 @@ function host(url) {
 
 const fallbackIcon = ['M12 3.8a8.2 8.2 0 1 0 0 16.4 8.2 8.2 0 0 0 0-16.4z']
 const navSections = computed(() => {
-  const extra = []
-  for (const item of rows.value) {
-    if (!item.type || sections.some(section => section.id === item.type) || extra.some(section => section.id === item.type)) continue
-    extra.push({ id: item.type, nav: item.type, categories: [], icon: fallbackIcon })
-  }
-  return [...sections, ...extra]
+  if (!sectionRows.value.length) return sections
+  return [...sectionRows.value]
+    .sort((a, b) => a.sort - b.sort || String(a.id).localeCompare(String(b.id)))
+    .map(item => {
+      const preset = sections.find(section => section.id === item.id)
+      return {
+        id: item.id,
+        nav: item.nav,
+        categories: preset?.categories || [],
+        icon: preset?.icon || fallbackIcon,
+      }
+    })
 })
-const current = computed(() => navSections.value.find(item => item.id === type.value) || navSections.value[0])
+const current = computed(() => navSections.value.find(item => item.id === type.value) || navSections.value[0] || { id: '', nav: '', categories: [], icon: fallbackIcon })
 const inType = computed(() => rows.value.filter(item => item.type === type.value))
 const categories = computed(() => ['全部分类', ...categoriesOf(current.value)])
 const filtered = computed(() => {
+  const names = categoriesOf(current.value)
+  const rank = name => {
+    const index = names.indexOf(name)
+    return index === -1 ? names.length : index
+  }
   return inType.value.filter(item => category.value === '全部分类' || item.category === category.value)
-    .sort((a, b) => b.published_at.localeCompare(a.published_at))
+    .sort((a, b) => rank(a.category) - rank(b.category) || a.sort - b.sort || b.published_at.localeCompare(a.published_at) || b.id - a.id)
 })
 const groups = computed(() => {
   const grouped = new Map()
@@ -71,6 +93,13 @@ const groups = computed(() => {
 
 watch(categories, values => {
   if (!values.includes(category.value)) category.value = '全部分类'
+})
+
+watch(navSections, items => {
+  if (!items.some(item => item.id === type.value)) {
+    type.value = items[0]?.id || ''
+    category.value = '全部分类'
+  }
 })
 
 function reset() {

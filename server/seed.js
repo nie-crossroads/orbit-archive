@@ -1,8 +1,17 @@
 import { hashPassword } from './auth.js'
-import { getPool } from './db.js'
+import { backfillLinkSort, syncCategories } from './categories.js'
+import { getPool, hasOrderSchema, hasSectionSchema } from './db.js'
+import { syncSections } from './sectionsStore.js'
 
 export async function seedDatabase() {
   await seedAdmin()
+  if (hasSectionSchema()) await syncSections()
+  if (hasOrderSchema()) await syncCatalogOrder()
+}
+
+export async function syncCatalogOrder() {
+  await syncCategories()
+  await backfillLinkSort()
 }
 
 async function seedAdmin() {

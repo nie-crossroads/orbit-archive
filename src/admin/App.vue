@@ -6,6 +6,7 @@ import Globe from '@vicons/tabler/es/Globe'
 import LayoutSidebarLeftCollapse from '@vicons/tabler/es/LayoutSidebarLeftCollapse'
 import LayoutSidebarLeftExpand from '@vicons/tabler/es/LayoutSidebarLeftExpand'
 import Settings from '@vicons/tabler/es/Settings'
+import ArrowsSort from '@vicons/tabler/es/ArrowsSort'
 import Bookmark from '@vicons/tabler/es/Bookmark'
 import { api } from './api.js'
 import { THEME_COLORS, setDark, setPrimary, theme, toggleCollapsed } from './theme.js'
@@ -19,6 +20,10 @@ const crumbs = computed(() => {
   const items = [{ path: '/links', label: 'Orbit' }]
   if (route.path === '/links') {
     items.push({ path: '/links', label: '收藏列表' })
+    return items
+  }
+  if (route.path === '/order') {
+    items.push({ path: '/order', label: '排序' })
     return items
   }
   items.push({ path: '/links', label: '收藏列表' })
@@ -50,6 +55,10 @@ async function logout() {
         <el-menu-item index="/links">
           <i class="menu-svg"><Bookmark /></i>
           <span>收藏列表</span>
+        </el-menu-item>
+        <el-menu-item index="/order">
+          <i class="menu-svg"><ArrowsSort /></i>
+          <span>排序</span>
         </el-menu-item>
       </el-menu>
     </el-aside>

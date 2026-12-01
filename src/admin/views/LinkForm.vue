@@ -14,6 +14,8 @@ const fetching = ref(false)
 const fetchUrl = ref('')
 const editing = computed(() => route.params.id)
 const links = ref([])
+const storedCategories = ref([])
+const storedSections = ref([])
 const iconSrc = computed(() => {
   if (!form.icon) return ''
   const file = /\.(svg|png|jpe?g|webp|gif|ico)$/i.test(form.icon) ? form.icon : form.icon + '.svg'
@@ -43,7 +45,13 @@ const form = reactive({
 })
 
 const typeOptions = computed(() => {
-  const options = sections.map(item => ({ value: item.id, label: item.nav }))
+  const source = storedSections.value.length
+    ? [...storedSections.value].sort((a, b) => a.sort - b.sort || String(a.id).localeCompare(String(b.id)))
+    : sections
+  const options = source.map(item => ({
+    value: item.id,
+    label: item.visible === false ? `${item.nav}（已隐藏）` : item.nav,
+  }))
   for (const item of links.value) {
     if (item.type && !options.some(option => option.value === item.type)) options.push({ value: item.type, label: item.type })
   }
@@ -52,8 +60,14 @@ const typeOptions = computed(() => {
 })
 
 const categoryOptions = computed(() => {
-  const section = sections.find(item => item.id === form.type)
-  const names = section ? [...section.categories] : []
+  const names = storedCategories.value
+    .filter(item => item.type === form.type)
+    .sort((a, b) => a.sort - b.sort || a.id - b.id)
+    .map(item => item.name)
+  if (!names.length) {
+    const section = sections.find(item => item.id === form.type)
+    if (section) names.push(...section.categories)
+  }
   for (const item of links.value) {
     if (item.type === form.type && item.category && !names.includes(item.category)) names.push(item.category)
   }
@@ -63,7 +77,7 @@ const categoryOptions = computed(() => {
 
 function normalizeType(value) {
   const text = String(value || '').trim()
-  const hit = sections.find(item => item.id === text || item.nav === text)
+  const hit = [...storedSections.value, ...sections].find(item => item.id === text || item.nav === text)
   form.type = hit ? hit.id : text
 }
 
@@ -80,14 +94,16 @@ const rules = {
 
 onMounted(async () => {
   const listJob = api('/api/admin/links').then(data => { links.value = Array.isArray(data) ? data : [] }).catch(() => {})
+  const categoryJob = api('/api/admin/categories').then(data => { storedCategories.value = Array.isArray(data) ? data : [] }).catch(() => {})
+  const sectionJob = api('/api/admin/sections').then(data => { storedSections.value = Array.isArray(data) ? data : [] }).catch(() => {})
   if (!editing.value) {
-    await listJob
+    await Promise.all([listJob, categoryJob, sectionJob])
     return
   }
   loading.value = true
   try {
     Object.assign(form, await api('/api/admin/links/' + editing.value))
-    await listJob
+    await Promise.all([listJob, categoryJob, sectionJob])
   } catch (error) {
     ElMessage.error(error.message)
     router.push('/links')

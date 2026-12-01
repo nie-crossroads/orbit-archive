@@ -3,6 +3,7 @@ import { api } from './api.js'
 import LoginView from './views/LoginView.vue'
 import LinkList from './views/LinkList.vue'
 import LinkForm from './views/LinkForm.vue'
+import OrderView from './views/OrderView.vue'
 
 export const router = createRouter({
   history: createWebHistory('/admin/'),
@@ -10,6 +11,7 @@ export const router = createRouter({
     { path: '/login', component: LoginView, meta: { public: true } },
     { path: '/', redirect: '/links' },
     { path: '/links', component: LinkList, meta: { title: '收藏列表' } },
+    { path: '/order', component: OrderView, meta: { title: '排序' } },
     { path: '/links/new', component: LinkForm, meta: { title: '新增收藏' } },
     { path: '/links/:id', component: LinkForm, meta: { title: '编辑收藏' } },
   ],

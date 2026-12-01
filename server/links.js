@@ -1,4 +1,6 @@
-import { getPool } from './db.js'
+import { ensureCategory } from './categories.js'
+import { getPool, hasOrderSchema, hasSectionSchema } from './db.js'
+import { ensureSection } from './sectionsStore.js'
 
 export function mapLink(row) {
   let tags = row.tags
@@ -19,12 +21,14 @@ export function mapLink(row) {
     color: row.color || '#24354c',
     published_at: String(row.published_at || '').slice(0, 10),
     status: row.status,
+    sort: Number(row.sort ?? 0),
+    category_sort: row.category_sort == null ? null : Number(row.category_sort),
   }
 }
 
-function fail(message) {
+function fail(message, statusCode = 400) {
   const error = new Error(message)
-  error.statusCode = 400
+  error.statusCode = statusCode
   throw error
 }
 
@@ -88,59 +92,155 @@ export function parseLink(body) {
   }
 }
 
-const columns = `id, type, title, url, description, category, tags, source, author, icon, color,
+const baseColumns = `id, type, title, url, description, category, tags, source, author, icon, color,
   published_at, status`
 
-export async function listPublicLinks() {
+function linkColumns() {
+  return hasOrderSchema() ? `${baseColumns}, sort` : baseColumns
+}
+
+export async function nextSort(type, category) {
   const [rows] = await getPool().query(
-    `SELECT ${columns} FROM links WHERE status = 'published' ORDER BY published_at DESC, id DESC`,
+    'SELECT COALESCE(MAX(sort), -1) + 1 AS next_sort FROM links WHERE type = ? AND category = ?',
+    [type, category],
   )
+  return Number(rows[0].next_sort)
+}
+
+export async function listPublicLinks() {
+  const sql = hasOrderSchema()
+    ? `SELECT l.id, l.type, l.title, l.url, l.description, l.category, l.tags, l.source, l.author,
+        l.icon, l.color, l.published_at, l.status, l.sort, c.sort AS category_sort
+     FROM links l
+     LEFT JOIN categories c ON c.type = l.type AND c.name = l.category
+     WHERE l.status = 'published'
+     ORDER BY c.sort IS NULL, c.sort, l.sort, l.published_at DESC, l.id DESC`
+    : `SELECT ${linkColumns()} FROM links WHERE status = 'published' ORDER BY published_at DESC, id DESC`
+  const [rows] = await getPool().query(sql)
   return rows.map(mapLink)
 }
 
 export async function listAdminLinks() {
   const [rows] = await getPool().query(
-    `SELECT ${columns} FROM links ORDER BY published_at DESC, id DESC`,
+    `SELECT ${linkColumns()} FROM links ORDER BY published_at DESC, id DESC`,
   )
   return rows.map(mapLink)
 }
 
 export async function getLink(id) {
   const [rows] = await getPool().query(
-    `SELECT ${columns} FROM links WHERE id = ? LIMIT 1`,
+    `SELECT ${linkColumns()} FROM links WHERE id = ? LIMIT 1`,
     [id],
   )
   return rows[0] ? mapLink(rows[0]) : null
 }
 
 export async function insertLink(input) {
+  if (hasSectionSchema()) await ensureSection(input.type)
+  if (!hasOrderSchema()) {
+    const [result] = await getPool().query(
+      `INSERT INTO links
+        (type, title, url, description, category, tags, source, author, icon, color, published_at, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        input.type, input.title, input.url, input.description, input.category,
+        JSON.stringify(input.tags), input.source, input.author, input.icon,
+        input.color, input.published_at, input.status,
+      ],
+    )
+    return getLink(result.insertId)
+  }
+  await ensureCategory(input.type, input.category)
+  const sort = await nextSort(input.type, input.category)
   const [result] = await getPool().query(
     `INSERT INTO links
-      (type, title, url, description, category, tags, source, author, icon, color, published_at, status)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      (type, title, url, description, category, tags, source, author, icon, color, published_at, status, sort)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       input.type, input.title, input.url, input.description, input.category,
       JSON.stringify(input.tags), input.source, input.author, input.icon,
-      input.color, input.published_at, input.status,
+      input.color, input.published_at, input.status, sort,
     ],
   )
   return getLink(result.insertId)
 }
 
 export async function updateLink(id, input) {
+  const previous = await getLink(id)
+  if (!previous) return null
+  if (hasSectionSchema()) await ensureSection(input.type)
+  if (!hasOrderSchema()) {
+    const [result] = await getPool().query(
+      `UPDATE links SET
+        type = ?, title = ?, url = ?, description = ?, category = ?, tags = ?,
+        source = ?, author = ?, icon = ?, color = ?, published_at = ?, status = ?
+       WHERE id = ?`,
+      [
+        input.type, input.title, input.url, input.description, input.category,
+        JSON.stringify(input.tags), input.source, input.author, input.icon,
+        input.color, input.published_at, input.status, id,
+      ],
+    )
+    if (!result.affectedRows) return null
+    return getLink(id)
+  }
+  await ensureCategory(input.type, input.category)
+  const sort = previous.type === input.type && previous.category === input.category
+    ? previous.sort
+    : await nextSort(input.type, input.category)
   const [result] = await getPool().query(
     `UPDATE links SET
       type = ?, title = ?, url = ?, description = ?, category = ?, tags = ?,
-      source = ?, author = ?, icon = ?, color = ?, published_at = ?, status = ?
+      source = ?, author = ?, icon = ?, color = ?, published_at = ?, status = ?, sort = ?
      WHERE id = ?`,
     [
       input.type, input.title, input.url, input.description, input.category,
       JSON.stringify(input.tags), input.source, input.author, input.icon,
-      input.color, input.published_at, input.status, id,
+      input.color, input.published_at, input.status, sort, id,
     ],
   )
   if (!result.affectedRows) return null
   return getLink(id)
+}
+
+export async function reorderLinks(ids) {
+  if (!hasOrderSchema()) fail('当前数据库账号不能建表或改表，排序还没生效', 403)
+  const numbers = Array.isArray(ids) ? ids.map(id => Number(id)) : []
+  if (!numbers.length || numbers.some(id => !Number.isInteger(id) || id <= 0) || new Set(numbers).size !== numbers.length) {
+    fail('网站顺序不正确')
+  }
+  const pool = getPool()
+  const [rows] = await pool.query(
+    `SELECT id, type, category FROM links WHERE id IN (${numbers.map(() => '?').join(',')})`,
+    numbers,
+  )
+  if (rows.length !== numbers.length) fail('找不到这些收藏')
+  const type = rows[0].type
+  const category = rows[0].category
+  if (rows.some(row => row.type !== type || row.category !== category)) fail('只能调整同一分类里的顺序')
+  const [all] = await pool.query(
+    'SELECT id FROM links WHERE type = ? AND category = ?',
+    [type, category],
+  )
+  if (all.length !== numbers.length) fail('请一次提交这个分类的全部收藏')
+  const connection = await pool.getConnection()
+  try {
+    await connection.beginTransaction()
+    for (let index = 0; index < numbers.length; index += 1) {
+      await connection.query('UPDATE links SET sort = ? WHERE id = ?', [index, numbers[index]])
+    }
+    await connection.commit()
+  } catch (error) {
+    await connection.rollback()
+    throw error
+  } finally {
+    connection.release()
+  }
+  const [ordered] = await pool.query(
+    `SELECT ${linkColumns()} FROM links WHERE type = ? AND category = ? ORDER BY sort, published_at DESC, id DESC`,
+    [type, category],
+  )
+  return ordered.map(mapLink)
 }
 
 export async function updateLinkStatus(id, status) {

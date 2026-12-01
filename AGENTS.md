@@ -12,7 +12,7 @@ npm run build
 
 `npm run dev` 同时启动 Vite 和 `server/index.js`。开发地址是 `http://localhost:5173/`，后台是 `http://localhost:5173/admin/`。改了页面、样式或交互后，在浏览器里把受影响的流程点一遍再结束。
 
-数据库连接在 `.env`：本机 MySQL，用户 `root`，密码 `123456`，库名 `orbit_archive`。接口启动时会建库建表，不会往 `links` 写入初始收藏。后台初始账号是 `admin` / `admin123`，只在该账号还不存在时创建。
+`.env` 是生产环境配置，不要改。`npm run dev` 和 `npm run dev:api` 读取 `.env.example`：本机 MySQL，用户 `root`，密码 `123456`，库名 `orbit_archive`。`npm start` 读取 `.env`。接口启动时会建库建表，不会往 `links` 写入初始收藏。本地后台初始账号是 `admin` / `admin123`，只在该账号还不存在时创建。
 
 ## 页面
 
@@ -29,7 +29,7 @@ npm run build
 
 ## 详情页
 
-栏目和预设分类写在 `src/sections.js`，条目在数据库。`type` 对栏目 id。后台新增的分类会补进对应栏目的下拉菜单。
+栏目预设和图标写在 `src/sections.js`。栏目是否显示、显示名和导航顺序在 `sections` 表。`type` 对栏目 id。分类顺序在 `categories.sort`，同一分类里的网站顺序在 `links.sort`。后台「排序」可以调整这三层，也可以隐藏栏目。隐藏的栏目不出现在收藏馆，数据和后台仍保留。栏目下没有分类和网站、分类下没有网站时，才可以删除。新收藏排在该分类最后。后台新增的分类会补进对应栏目的下拉菜单。
 
 - 点栏目：显示该栏目全部分类。
 - 悬停栏目：下拉列出分类；鼠标离开后收起，并带过渡。
@@ -50,7 +50,7 @@ npm run build
 
 ## 后端
 
-`server/index.js` 提供公开目录和管理接口。表在 `server/schema.sql`：`admins`、`sessions`、`links`。公开接口只返回 `published`。下架把状态改成 `hidden`，删除才移除记录。
+`server/index.js` 提供公开目录和管理接口。表在 `server/schema.sql`：`admins`、`sessions`、`links`、`categories`、`sections`。公开接口只返回 `published`，收藏馆只显示 `visible` 的栏目。下架把状态改成 `hidden`，删除才移除记录。已有库启动时会补上 `links.sort`、`categories` 和 `sections`。
 
 已有动效文件不要为了接接口去改：`public/assets/sky.js`、`enter.js`、`arrive.js`、`motion.css`，以及 `index.html` 的结构。
 
