@@ -8,6 +8,7 @@ import LayoutSidebarLeftExpand from '@vicons/tabler/es/LayoutSidebarLeftExpand'
 import Settings from '@vicons/tabler/es/Settings'
 import ArrowsSort from '@vicons/tabler/es/ArrowsSort'
 import Bookmark from '@vicons/tabler/es/Bookmark'
+import BrandGithub from '@vicons/tabler/es/BrandGithub'
 import { api } from './api.js'
 import { THEME_COLORS, setDark, setPrimary, theme, toggleCollapsed } from './theme.js'
 import avatarImg from './assets/siteAvatar.jpg'
@@ -24,6 +25,10 @@ const crumbs = computed(() => {
   }
   if (route.path === '/order') {
     items.push({ path: '/order', label: '排序' })
+    return items
+  }
+  if (route.path === '/collect') {
+    items.push({ path: '/collect', label: '待确认' })
     return items
   }
   items.push({ path: '/links', label: '收藏列表' })
@@ -59,6 +64,10 @@ async function logout() {
         <el-menu-item index="/order">
           <i class="menu-svg"><ArrowsSort /></i>
           <span>排序</span>
+        </el-menu-item>
+        <el-menu-item index="/collect">
+          <i class="menu-svg"><BrandGithub /></i>
+          <span>待确认</span>
         </el-menu-item>
       </el-menu>
     </el-aside>
@@ -196,7 +205,7 @@ async function logout() {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 16px;
+  padding: 0 20px 0 16px;
   background: var(--el-bg-color);
   border-bottom: 1px solid var(--el-border-color);
 }

@@ -8,6 +8,7 @@
     "dev:web": "vite",
     "dev:api": "node --watch server/index.js",
     "start": "node server/index.js",
+    "collect": "node server/collect/run.js --dev",
     "build": "vite build",
     "preview": "vite preview"
   },

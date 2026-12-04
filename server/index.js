@@ -26,6 +26,8 @@ import {
   updateLinkStatus,
 } from './links.js'
 import { previewLink } from './preview.js'
+import { scheduleCollect } from './collect/schedule.js'
+import { ignoreCollectItem, listCollectItems, listCollectRuns, publishCollectItem, retryCollectSummary } from './collect/store.js'
 
 const dev = String(process.env.npm_lifecycle_event || '').startsWith('dev')
 dotenv.config({
@@ -101,6 +103,16 @@ app.get('/api/admin/me', { preHandler: requireAdmin }, async request => ({
 app.post('/api/admin/link-preview', { preHandler: requireAdmin }, async request => {
   return previewLink(request.body?.url)
 })
+
+app.get('/api/admin/collect/runs', { preHandler: requireAdmin }, async () => listCollectRuns())
+
+app.get('/api/admin/collect/items', { preHandler: requireAdmin }, async request => listCollectItems(request.query))
+
+app.post('/api/admin/collect/items/:id/summary', { preHandler: requireAdmin }, async request => retryCollectSummary(linkId(request)))
+
+app.post('/api/admin/collect/items/:id/ignore', { preHandler: requireAdmin }, async request => ignoreCollectItem(linkId(request)))
+
+app.post('/api/admin/collect/items/:id/publish', { preHandler: requireAdmin }, async request => publishCollectItem(linkId(request), request.body))
 
 app.get('/api/admin/links', { preHandler: requireAdmin }, async () => listAdminLinks())
 
@@ -240,6 +252,7 @@ try {
   await initDatabase()
   await seedDatabase()
   await app.listen({ port, host: '127.0.0.1' })
+  scheduleCollect()
 } catch (error) {
   app.log.error(error)
   process.exit(1)
